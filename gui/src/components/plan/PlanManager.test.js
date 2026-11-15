@@ -32,6 +32,8 @@ describe("PlanManager", () => {
     });
 
     afterEach(() => {
+        summary.plan = {id: 7};
+        summary.plannedExpenses = [];
         vi.restoreAllMocks();
     });
 
@@ -54,13 +56,24 @@ describe("PlanManager", () => {
     });
 
     it("offers creating a plan when the month has none", async () => {
-        const plan = summary.plan;
         summary.plan = null;
         render(<MemoryRouter future={{v7_startTransition: true, v7_relativeSplatPath: true}}><PlanManager/></MemoryRouter>);
 
         expect(await screen.findByRole("button", {name: "Utwórz plan"})).toBeTruthy();
         expect(screen.queryByRole("button", {name: "Dodaj do planu"})).toBeNull();
-        summary.plan = plan;
+    });
+
+    it("clears the add form after cancel", async () => {
+        const user = userEvent.setup();
+        render(<MemoryRouter future={{v7_startTransition: true, v7_relativeSplatPath: true}}><PlanManager/></MemoryRouter>);
+
+        await user.click(await screen.findByRole("button", {name: "Dodaj do planu"}));
+        await user.type(await screen.findByLabelText("Kwota"), "12.50");
+        await user.click(screen.getByRole("button", {name: "Anuluj"}));
+        await waitFor(() => expect(screen.queryByLabelText("Kwota")).toBeNull());
+
+        await user.click(screen.getByRole("button", {name: "Dodaj do planu"}));
+        expect((await screen.findByLabelText("Kwota")).value).toBe("");
     });
 
     it("marks a planned expense as an envelope, not a single transfer", async () => {
@@ -75,6 +88,5 @@ describe("PlanManager", () => {
         const [, request] = fetch.mock.calls.find(([url]) => url === "/budget/plannedExpenses/3");
         expect(request.method).toBe("PUT");
         expect(JSON.parse(request.body)).toEqual({id: 3, planId: 7, amount: 400, name: "Jedzenie na mieście", dueDate: null, paid: false, singlePayment: false});
-        summary.plannedExpenses = [];
     });
 });

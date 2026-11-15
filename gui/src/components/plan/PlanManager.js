@@ -239,7 +239,7 @@ const PlanManager = () => {
         return {...item, spent, difference: Number(item.amount) - spent};
     }).sort((first, second) => first.difference - second.difference
         || Number(first.paid) - Number(second.paid)
-        || (first.name || "").localeCompare(second.name || "")), [summary]);
+        || (first.name || "").localeCompare(second.name || "", "pl", {sensitivity: "base"})), [summary]);
 
     const sortedPlannedExpenses = useMemo(() => [...(summary?.plannedExpenses || [])].sort(
         (first, second) => (first.name || "Bez nazwy").localeCompare(second.name || "Bez nazwy", "pl", {
