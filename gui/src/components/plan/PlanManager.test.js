@@ -50,6 +50,17 @@ describe("PlanManager", () => {
         expect(request.method).toBe("POST");
         expect(request.headers).toEqual({"Content-Type": "application/json"});
         expect(JSON.parse(request.body)).toEqual({planId: 7, amount: 12.5, name: "Internet", dueDate: "2026-10-15"});
+        await waitFor(() => expect(screen.queryByLabelText("Kwota")).toBeNull());
+    });
+
+    it("offers creating a plan when the month has none", async () => {
+        const plan = summary.plan;
+        summary.plan = null;
+        render(<MemoryRouter future={{v7_startTransition: true, v7_relativeSplatPath: true}}><PlanManager/></MemoryRouter>);
+
+        expect(await screen.findByRole("button", {name: "Utwórz plan"})).toBeTruthy();
+        expect(screen.queryByRole("button", {name: "Dodaj do planu"})).toBeNull();
+        summary.plan = plan;
     });
 
     it("marks a planned expense as an envelope, not a single transfer", async () => {
@@ -63,7 +74,7 @@ describe("PlanManager", () => {
         await waitFor(() => expect(fetch).toHaveBeenCalledWith("/budget/plannedExpenses/3", expect.any(Object)));
         const [, request] = fetch.mock.calls.find(([url]) => url === "/budget/plannedExpenses/3");
         expect(request.method).toBe("PUT");
-        expect(JSON.parse(request.body)).toMatchObject({id: 3, planId: 7, amount: 400, singlePayment: false});
+        expect(JSON.parse(request.body)).toEqual({id: 3, planId: 7, amount: 400, name: "Jedzenie na mieście", dueDate: null, paid: false, singlePayment: false});
         summary.plannedExpenses = [];
     });
 });

@@ -86,9 +86,13 @@ const PlanManager = () => {
             })
         });
         if (!response.ok) return alert(await response.text());
+        closeAddPlannedExpense();
+        loadSummary();
+    }
+
+    function closeAddPlannedExpense() {
         setPlannedExpenseForm({amount: "", name: "", dueDate: ""});
         setShowAddPlannedExpense(false);
-        loadSummary();
     }
 
     async function deletePlannedExpense(id) {
@@ -233,7 +237,9 @@ const PlanManager = () => {
             .filter(expense => expense.plannedExpenseId === item.id)
             .reduce((sum, expense) => sum + Math.abs(Number(expense.amount)), 0);
         return {...item, spent, difference: Number(item.amount) - spent};
-    }).sort((first, second) => first.difference - second.difference), [summary]);
+    }).sort((first, second) => first.difference - second.difference
+        || Number(first.paid) - Number(second.paid)
+        || (first.name || "").localeCompare(second.name || "")), [summary]);
 
     const sortedPlannedExpenses = useMemo(() => [...(summary?.plannedExpenses || [])].sort(
         (first, second) => (first.name || "Bez nazwy").localeCompare(second.name || "Bez nazwy", "pl", {
@@ -501,7 +507,7 @@ const PlanManager = () => {
                 </Table>
             </Modal.Body>
         </Modal>
-        <Modal show={showAddPlannedExpense} onHide={() => setShowAddPlannedExpense(false)}>
+        <Modal show={showAddPlannedExpense} onHide={closeAddPlannedExpense}>
             <Form onSubmit={addPlannedExpense}>
                 <Modal.Header closeButton><Modal.Title>Dodaj do planu</Modal.Title></Modal.Header>
                 <Modal.Body>
@@ -516,7 +522,7 @@ const PlanManager = () => {
                         <Form.Control type="date" name="dueDate" value={plannedExpenseForm.dueDate}
                                       onChange={e => updateForm(setPlannedExpenseForm, e)}/></Form.Group>
                 </Modal.Body>
-                <Modal.Footer><Button variant="secondary" onClick={() => setShowAddPlannedExpense(false)}>Anuluj</Button>
+                <Modal.Footer><Button variant="secondary" onClick={closeAddPlannedExpense}>Anuluj</Button>
                     <Button type="submit">Dodaj</Button></Modal.Footer>
             </Form>
         </Modal>
