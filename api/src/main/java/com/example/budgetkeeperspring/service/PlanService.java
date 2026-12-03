@@ -406,7 +406,8 @@ public class PlanService {
         plannedExpenses.forEach(plannedExpense -> {
             List<Expense> expenses = plannedTransactions.stream()
                     .filter(expense -> expense.getPlannedExpense().getId().equals(plannedExpense.getId()))
-                    .filter(expense -> expense.getCategory() != null)
+                    // Uncategorized expenses carry UNKNOWN_CATEGORY, not null: they must not decide the plan item's category.
+                    .filter(expense -> expense.getCategory() != null && expense.getCategory().getId() != CategoryService.UNKNOWN_CATEGORY)
                     .toList();
             if (expenses.stream().map(expense -> expense.getCategory().getId()).distinct().count() != 1) {
                 return;

@@ -2,6 +2,7 @@ package com.example.budgetkeeperspring.service;
 
 import com.example.budgetkeeperspring.dto.PlanDTO;
 import com.example.budgetkeeperspring.dto.PlanAdminSummaryDTO;
+import com.example.budgetkeeperspring.dto.CategoryPlanSummaryDTO;
 import com.example.budgetkeeperspring.dto.PlanSummaryDTO;
 import com.example.budgetkeeperspring.dto.PlannedExpenseDTO;
 import com.example.budgetkeeperspring.entity.Category;
@@ -54,6 +55,40 @@ class PlanServiceTest {
                 new BigDecimal("120.00"), new BigDecimal("50.00"), new BigDecimal("40.00"),
                 new BigDecimal("60.00"), 3, 2)), summaries);
         verify(planRepository).findAllAdminSummaries(2);
+    }
+
+    @Test
+    void summaryIgnoresUncategorizedExpenseWhenAttributingPlannedAmount() {
+        PlanRepository planRepository = mock(PlanRepository.class);
+        PlannedExpenseRepository plannedExpenseRepository = mock(PlannedExpenseRepository.class);
+        ExpenseRepository expenseRepository = mock(ExpenseRepository.class);
+        PlanService service = new PlanService(planRepository, plannedExpenseRepository, expenseRepository, mock(ExpenseMapper.class), mock(PlanMapper.class), mock(RecurringPlannedExpenseMapper.class), mock(RecurringPlannedExpenseRepository.class), mock(LogService.class));
+
+        Plan plan = new Plan();
+        plan.setId(1);
+        plan.setStartDate(LocalDate.of(2026, 9, 1));
+        plan.setEndDate(LocalDate.of(2026, 9, 30));
+        Category food = new Category("Food");
+        food.setId(2L);
+        Category unknown = new Category("Nieznane");
+        unknown.setId(CategoryService.UNKNOWN_CATEGORY);
+        PlannedExpense budget = new PlannedExpense();
+        budget.setId(3);
+        budget.setPlan(plan);
+        budget.setAmount(new BigDecimal("100.00"));
+        Expense categorized = expense(new BigDecimal("-60.00"), food);
+        categorized.setPlannedExpense(budget);
+        Expense uncategorized = expense(new BigDecimal("-40.00"), unknown);
+        uncategorized.setPlannedExpense(budget);
+
+        when(planRepository.findByStartDate(plan.getStartDate())).thenReturn(Optional.of(plan));
+        when(plannedExpenseRepository.findAllByPlanId(1)).thenReturn(List.of(budget));
+        when(expenseRepository.findAllPlannedByTransactionDateBetweenAndPlanId(plan.getStartDate(), plan.getEndDate(), 1)).thenReturn(List.of(categorized, uncategorized));
+        when(expenseRepository.findAllUnplannedByTransactionDateBetween(plan.getStartDate(), plan.getEndDate())).thenReturn(List.of());
+
+        CategoryPlanSummaryDTO foodSummary = service.summary(2026, 9).getCategories().stream()
+                .filter(category -> category.getCategoryId().equals(2L)).findFirst().orElseThrow();
+        assertEquals(new BigDecimal("100.00"), foodSummary.getPlannedAmount());
     }
 
     @Test
