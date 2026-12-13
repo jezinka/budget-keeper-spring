@@ -20,6 +20,8 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.stream.Collector;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.example.budgetkeeperspring.service.CategoryLevelService.INCOME_CATEGORY_LEVEL;
 import static com.example.budgetkeeperspring.service.CategoryLevelService.INVESTMENT_CATEGORY_LEVEL;
@@ -56,6 +58,7 @@ public class ExpenseService {
         return createExpense(expenseDTO, category, defaultAccount, account);
     }
 
+    @Transactional // keeps the matched PlannedExpense managed, so its paid flag is saved
     public ExpenseDTO createExpenseFromQueue(ExpenseDTO expenseDTO, Category category) {
         Account defaultAccount = accountRepository.findByDefaultAccountTrue();
         Account account = counterpartAccount(expenseDTO);
@@ -109,12 +112,14 @@ public class ExpenseService {
         expense.setDestinationAccount(destinationAccount);
         expense.setBeneficiary(null);
         expense.setAutomaticCategory(automaticCategory);
-        if (matchPlannedExpense) {
-            plannedExpenseRepository.findFirstByNameAndPlan_StartDateLessThanEqualAndPlan_EndDateGreaterThanEqualOrderById(
-                            expense.getTitle(), expense.getTransactionDate(), expense.getTransactionDate())
+        // only expenses go onto a plan, as in PlanService.validateExpenseForPlan
+        if (matchPlannedExpense && expense.getAmount().signum() < 0) {
+            matchPlannedExpense(expense, plannedExpenseRepository.findAllByPlan_StartDateLessThanEqualAndPlan_EndDateGreaterThanEqualOrderById(
+                            expense.getTransactionDate(), expense.getTransactionDate()))
                     .ifPresent(p -> {
                         expense.setPlannedExpense(p);
-                        p.setPaid(p.isPaid() || expense.getAmount().compareTo(p.getAmount()) == 0);
+                        // same rule as manual assignment: paid once assigned expenses cover the planned amount
+                        p.setPaid(p.isPaid() || PlanService.isCovered(p, Stream.concat(p.getExpenses().stream(), Stream.of(expense))));
                     });
         }
         return expenseMapper.mapToDto(expenseRepository.save(expense));
@@ -180,6 +185,29 @@ public class ExpenseService {
         expenseRepository.deleteById(id);
         logService.expense(id, LogService.USER, "rozdzielono na: " + saved.stream().map(e -> "#" + e.getId()).toList());
         saved.forEach(e -> logService.expense(e.getId(), LogService.USER, "powstał z rozdzielenia #" + id));
+    }
+
+    /**
+     * First plan item matching the expense, rules in order: exact title; title contains the item name (whole words) once
+     * transaction ids (tokens with digits) are dropped from both; item name equals the category name (envelopes).
+     */
+    static Optional<PlannedExpense> matchPlannedExpense(Expense expense, List<PlannedExpense> candidates) {
+        String title = Objects.toString(expense.getTitle(), "");
+        String normalizedTitle = " " + withoutIds(title) + " ";
+        String categoryName = expense.getCategory() == null ? "" : Objects.toString(expense.getCategory().getName(), "");
+        List<Predicate<PlannedExpense>> rules = List.of(
+                p -> !title.isEmpty() && title.equals(p.getName()),
+                p -> !withoutIds(p.getName()).isEmpty() && normalizedTitle.contains(" " + withoutIds(p.getName()) + " "),
+                p -> !categoryName.isEmpty() && categoryName.equalsIgnoreCase(p.getName()));
+        return rules.stream()
+                .flatMap(rule -> candidates.stream().filter(rule).limit(1))
+                .findFirst();
+    }
+
+    private static String withoutIds(String text) {
+        return Arrays.stream(Objects.toString(text, "").toLowerCase(Locale.ROOT).split("[\\s\\p{Punct}\\u00A0]+"))
+                .filter(token -> !token.isEmpty() && token.chars().noneMatch(Character::isDigit))
+                .collect(Collectors.joining(" "));
     }
 
     @Transactional

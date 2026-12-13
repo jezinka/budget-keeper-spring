@@ -692,8 +692,9 @@ class ExpenseServiceTest {
         Expense savedExpense = new Expense();
         savedExpense.setAmount(dto.getAmount());
 
-        when(plannedExpenseRepository.findFirstByNameAndPlan_StartDateLessThanEqualAndPlan_EndDateGreaterThanEqualOrderById(
-                "Electricity", LocalDate.of(2026, 7, 19), LocalDate.of(2026, 7, 19))).thenReturn(Optional.of(plannedExpense));
+        plannedExpense.setName("Electricity");
+        when(plannedExpenseRepository.findAllByPlan_StartDateLessThanEqualAndPlan_EndDateGreaterThanEqualOrderById(
+                LocalDate.of(2026, 7, 19), LocalDate.of(2026, 7, 19))).thenReturn(List.of(plannedExpense));
         when(accountRepository.findByDefaultAccountTrue()).thenReturn(defaultAccount);
         when(expenseRepository.save(any(Expense.class))).thenReturn(savedExpense);
 
@@ -704,6 +705,61 @@ class ExpenseServiceTest {
         Expense persistedExpense = captor.getValue();
         assertTrue(persistedExpense.isAutomaticCategory());
         assertSame(plannedExpense, persistedExpense.getPlannedExpense());
+    }
+
+    private static PlannedExpense planned(String name) {
+        PlannedExpense p = new PlannedExpense();
+        p.setName(name);
+        return p;
+    }
+
+    private static Expense expense(String title, String categoryName) {
+        Expense e = new Expense();
+        e.setTitle(title);
+        e.setCategory(new Category(categoryName));
+        return e;
+    }
+
+    @Test
+    void matchPlannedExpense_rulesInOrder() {
+        PlannedExpense spotify = planned("Spotify P46950D4A0 Stockholm");
+        PlannedExpense fundraiser = planned("Schronisko");
+        PlannedExpense sport = planned("sport");
+        PlannedExpense exact = planned("Joga");
+        List<PlannedExpense> plan = List.of(spotify, fundraiser, sport, exact);
+
+        assertSame(spotify, ExpenseService.matchPlannedExpense(expense("Spotify P4A3E3A69D Stockholm", "abonament"), plan).orElseThrow());
+        assertSame(fundraiser, ExpenseService.matchPlannedExpense(expense("cel szczegółowy: Schronisko Psie Pole", "darowizny"), plan).orElseThrow());
+        assertSame(sport, ExpenseService.matchPlannedExpense(expense("Basen", "sport"), plan).orElseThrow());
+        // exact title wins over the category envelope
+        assertSame(exact, ExpenseService.matchPlannedExpense(expense("Joga", "sport"), plan).orElseThrow());
+        // whole words only: "sport" must not match "transport"
+        assertTrue(ExpenseService.matchPlannedExpense(expense("Bilet transport miejski", "bilety"), plan).isEmpty());
+        assertTrue(ExpenseService.matchPlannedExpense(expense("ZABKA Z4897 WROCLAW", "osiedlowy"), plan).isEmpty());
+        // punctuation next to a word doesn't block the match
+        assertSame(spotify, ExpenseService.matchPlannedExpense(expense("SPOTIFY*P123, Stockholm", "abonament"), plan).orElseThrow());
+    }
+
+    @Test
+    void createExpenseFromQueue_planMatching_onlyExpenses_paidOnExactAbsAmount() {
+        Category category = new Category("abonament");
+        category.setId(5L);
+        PlannedExpense spotify = planned("Spotify Stockholm");
+        spotify.setAmount(BigDecimal.valueOf(26.99));
+        when(plannedExpenseRepository.findAllByPlan_StartDateLessThanEqualAndPlan_EndDateGreaterThanEqualOrderById(any(), any()))
+                .thenReturn(List.of(spotify));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<Expense> captor = ArgumentCaptor.forClass(Expense.class);
+
+        expenseService.createExpenseFromQueue(ExpenseDTO.builder().amount(BigDecimal.valueOf(26.99))
+                .title("Spotify Stockholm zwrot").transactionDate("2026-12-07").build(), category);
+        expenseService.createExpenseFromQueue(ExpenseDTO.builder().amount(BigDecimal.valueOf(-26.99))
+                .title("Spotify P4A3E3A69D Stockholm").transactionDate("2026-12-07").build(), category);
+
+        verify(expenseRepository, times(2)).save(captor.capture());
+        assertNull(captor.getAllValues().get(0).getPlannedExpense());
+        assertSame(spotify, captor.getAllValues().get(1).getPlannedExpense());
+        assertTrue(spotify.isPaid());
     }
 
     @Test

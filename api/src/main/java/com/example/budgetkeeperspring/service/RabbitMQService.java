@@ -45,7 +45,7 @@ public class RabbitMQService {
         if (saved.getPlannedExpenseId() != null) {
             logService.expense(id, LogService.INFO, "plan auto: pozycja '%s' (#%d)".formatted(message.getTitle(), saved.getPlannedExpenseId()));
         } else if (message.getAmount().signum() < 0) {
-            logService.expense(id, LogService.WARN, "plan: brak pozycji o nazwie '%s' w planie na ten miesiąc – do ręcznego przypisania".formatted(message.getTitle()));
+            logService.expense(id, LogService.WARN, "plan: brak pasującej pozycji dla '%s' w planie na ten miesiąc – do ręcznego przypisania".formatted(message.getTitle()));
         }
         log.info("Saved expense: " + saved);
     }

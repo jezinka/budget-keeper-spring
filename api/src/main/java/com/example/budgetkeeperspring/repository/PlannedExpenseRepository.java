@@ -16,8 +16,8 @@ public interface PlannedExpenseRepository extends JpaRepository<PlannedExpense, 
     @Query("select pe from PlannedExpense pe where pe.plan.id in (:planIds) order by pe.id")
     List<PlannedExpense> findAllByPlanIdIn(@Param("planIds") List<Integer> planIds);
 
-    Optional<PlannedExpense> findFirstByNameAndPlan_StartDateLessThanEqualAndPlan_EndDateGreaterThanEqualOrderById(
-            String name, LocalDate planStartDate, LocalDate planEndDate);
+    List<PlannedExpense> findAllByPlan_StartDateLessThanEqualAndPlan_EndDateGreaterThanEqualOrderById(
+            LocalDate planStartDate, LocalDate planEndDate);
 
     boolean existsByPlan_IdAndRecurringPayment_Id(Integer planId, Integer recurringPaymentId);
 }

@@ -82,7 +82,7 @@ class RabbitMQServiceTest {
         rabbitMQService.listenExpenses(messageJson);
 
         verify(logService).expense(eq(8L), eq(LogService.WARN), startsWith("kategoria: żaden warunek"));
-        verify(logService).expense(eq(8L), eq(LogService.WARN), startsWith("plan: brak pozycji o nazwie 'Sklep'"));
+        verify(logService).expense(eq(8L), eq(LogService.WARN), startsWith("plan: brak pasującej pozycji dla 'Sklep'"));
     }
 
     @Test

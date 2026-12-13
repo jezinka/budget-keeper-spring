@@ -299,7 +299,7 @@ public class PlanService {
         expenseRepository.save(expense);
     }
 
-    private static boolean isCovered(PlannedExpense plannedExpense, Stream<Expense> assignedExpenses) {
+    static boolean isCovered(PlannedExpense plannedExpense, Stream<Expense> assignedExpenses) {
         BigDecimal assigned = assignedExpenses.distinct()
                 .map(Expense::getAmount).map(BigDecimal::abs).reduce(BigDecimal.ZERO, BigDecimal::add);
         return assigned.compareTo(plannedExpense.getAmount()) >= 0;
