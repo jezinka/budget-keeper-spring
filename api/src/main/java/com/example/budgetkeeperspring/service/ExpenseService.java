@@ -214,13 +214,15 @@ public class ExpenseService {
     @Transactional
     public List<DailyExpensesDTO> getDailyExpenses(LocalDate begin, LocalDate end) {
         List<Expense> expenses = expenseRepository.findAllByTransactionDateBetweenWithoutLevels(begin, end, List.of(INVESTMENT_CATEGORY_LEVEL, INCOME_CATEGORY_LEVEL));
+        Map<Integer, String> levels = categoryLevelService.getCategoryLevels();
         return expenses.stream()
                 .filter(e -> e.getAmount().compareTo(BigDecimal.ZERO) < 0)
                 .collect(groupingBy(Expense::getTransactionDay, TreeMap::new, toList()))
                 .entrySet().stream()
                 .map(entry -> {
                     List<DailyExpensesDTO.Item> items = entry.getValue().stream()
-                            .map(e -> new DailyExpensesDTO.Item(e.getDisplayName(), e.getAmount().abs(), isAutomatic(e), e.getNote()))
+                            .map(e -> new DailyExpensesDTO.Item(e.getDisplayName(), e.getAmount().abs(), isAutomatic(e), e.getNote(),
+                                    e.getCategory() == null || e.getCategory().getLevel() == null ? null : levels.get(e.getCategory().getLevel())))
                             .sorted(Comparator.comparing(DailyExpensesDTO.Item::amount).reversed())
                             .toList();
                     BigDecimal sum = items.stream().map(DailyExpensesDTO.Item::amount).reduce(BigDecimal.ZERO, BigDecimal::add);

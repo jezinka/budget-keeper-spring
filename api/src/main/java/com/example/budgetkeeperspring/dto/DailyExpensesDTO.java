@@ -16,6 +16,7 @@ public class DailyExpensesDTO {
     private List<Item> expenses;
 
     // automatic: recurring planned payment or transfer to an own account, not a purchase
-    public record Item(String title, BigDecimal amount, boolean automatic, String note) {
+    // level: category level name, null when the expense has no category level
+    public record Item(String title, BigDecimal amount, boolean automatic, String note, String level) {
     }
 }

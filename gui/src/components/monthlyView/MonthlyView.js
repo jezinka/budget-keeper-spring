@@ -70,7 +70,7 @@ const MonthlyView = () => {
                 {expensePieData.length > 0 && (
                     <Col sm={4}>
                         <h4 className="mt-3">Wydatki wg poziomów</h4>
-                        <ExpensePieChart data={expensePieData} hueStep={52} legend/>
+                        <ExpensePieChart data={expensePieData} hueStep={80} legend/>
                     </Col>
                 )}
                 {topExpenses.length > 0 && (
@@ -89,7 +89,8 @@ const MonthlyView = () => {
             {dailyExpenses.length > 0 && (
                 <Row>
                     <h4 className="mt-3">Wydatki dzień po dniu</h4>
-                    <DailyExpensesChart data={dailyExpenses} year={year} month={month}/>
+                    <DailyExpensesChart data={dailyExpenses} year={year} month={month}
+                                        colorOrder={expensePieData.map(d => d.name)}/>
                 </Row>
             )}
             <Row>

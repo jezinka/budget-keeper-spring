@@ -197,6 +197,28 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void getDailyExpenses_carriesCategoryLevelName() {
+        Category food = new Category();
+        food.setLevel(0);
+        Expense groceries = new Expense();
+        groceries.setTransactionDate(LocalDate.of(2023, 1, 12));
+        groceries.setAmount(BigDecimal.valueOf(-50));
+        groceries.setCategory(food);
+
+        Expense uncategorised = new Expense();
+        uncategorised.setTransactionDate(LocalDate.of(2023, 1, 12));
+        uncategorised.setAmount(BigDecimal.valueOf(-10));
+
+        when(expenseRepository.findAllByTransactionDateBetweenWithoutLevels(any(), any(), any()))
+                .thenReturn(List.of(groceries, uncategorised));
+        when(categoryLevelService.getCategoryLevels()).thenReturn(Map.of(0, "Podstawa"));
+
+        List<DailyExpensesDTO.Item> items = expenseService.getDailyExpenses(null, null).get(0).getExpenses();
+
+        assertEquals(Arrays.asList("Podstawa", null), items.stream().map(DailyExpensesDTO.Item::level).toList());
+    }
+
+    @Test
     void getDailyExpenses_flagsRecurringAndTransfersAsAutomatic() {
         PlannedExpense recurring = new PlannedExpense();
         recurring.setRecurringPayment(new RecurringPlannedExpense());
