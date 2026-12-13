@@ -8,6 +8,7 @@ import PictorialBar from "./PictorialBar";
 import ExpenseTreeMap from "../monthlyView/ExpenseTreeMap";
 import PlanPieChart from "../plan/PlanPieChart";
 import ExpensePieChart from "../charts/ExpensePieChart";
+import LevelMonthlyChart from "./LevelMonthlyChart";
 
 const YearlyView = () => {
     const [expenses, setExpenses] = useState([]);
@@ -123,10 +124,16 @@ const YearlyView = () => {
                 </Col>
             </Row>
 
+            <Row className="mt-3">
+                <Col>
+                    <LevelMonthlyChart expenses={expenses} levels={categoryLevels}/>
+                </Col>
+            </Row>
+
             <Row className="mt-4">
                 <Col sm={4}>
                     <h4>Wydatki wg poziomów</h4>
-                    <ExpensePieChart data={expensePieData} hueStep={52} legend/>
+                    <ExpensePieChart data={expensePieData} hueStep={80} legend/>
                 </Col>
                 {topExpenses.length > 0 && (
                     <Col sm={4}>
