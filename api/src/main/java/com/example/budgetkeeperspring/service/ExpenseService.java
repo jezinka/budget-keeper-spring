@@ -646,14 +646,19 @@ public class ExpenseService {
                     String levelName = categoryLevelService.getCategoryLevels().get(levelEntry.getKey());
                     List<TreeMapExpenseDto> categoryChildren = levelEntry.getValue().entrySet().stream()
                             .map(categoryEntry -> {
-                                List<TreeMapExpenseDto> titleChildren = categoryEntry.getValue().keySet().stream()
-                                        .map(s -> new TreeMapExpenseDto(s + "\n" + categoryEntry.getKey() + "\n" + levelName, categoryEntry.getValue().get(s)))
+                                // only spending: a title netting to >= 0 (withdrawal, refund) would be drawn
+                                // as abs() and added on top instead of subtracted
+                                List<TreeMapExpenseDto> titleChildren = categoryEntry.getValue().entrySet().stream()
+                                        .filter(title -> title.getValue().signum() < 0)
+                                        .map(title -> new TreeMapExpenseDto(title.getKey() + "\n" + categoryEntry.getKey() + "\n" + levelName, title.getValue()))
                                         .toList();
                                 return new TreeMapExpenseDto(categoryEntry.getKey(), titleChildren);
                             })
+                            .filter(category -> !category.getChildren().isEmpty())
                             .toList();
                     return new TreeMapExpenseDto(levelName, categoryChildren);
                 })
+                .filter(level -> !level.getChildren().isEmpty())
                 .toList();
     }
 

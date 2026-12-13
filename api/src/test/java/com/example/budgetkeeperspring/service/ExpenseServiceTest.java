@@ -2,6 +2,7 @@ package com.example.budgetkeeperspring.service;
 
 import com.example.budgetkeeperspring.dto.CategoryTrendDTO;
 import com.example.budgetkeeperspring.dto.DailyExpensesDTO;
+import com.example.budgetkeeperspring.dto.TreeMapExpenseDto;
 import com.example.budgetkeeperspring.dto.PieChartExpenseDto;
 import com.example.budgetkeeperspring.entity.RecurringPlannedExpense;
 import com.example.budgetkeeperspring.dto.ExpenseDTO;
@@ -62,6 +63,9 @@ class ExpenseServiceTest {
 
     @Mock
     PlannedExpenseRepository plannedExpenseRepository;
+
+    @Mock
+    CategoryLevelService categoryLevelService;
 
     @InjectMocks
     ExpenseService expenseService;
@@ -549,6 +553,41 @@ class ExpenseServiceTest {
         assertFalse(expenseService.matchPurchaseInfo(new PurchaseInfoDTO("45,00", "KARMA", "9.02.2026, 09:02", null)));
         assertEquals("coś innego", noted.getNote());
         verify(expenseRepository, never()).save(any());
+    }
+
+    @Test
+    void getExpensesForTimePeriod_skipsWithdrawalsAndRefunds() {
+        Category investments = new Category("inwestycje");
+        investments.setLevel(INVESTMENT_CATEGORY_LEVEL);
+        Expense deposit = new Expense();
+        deposit.setTitle("Przelew");
+        deposit.setAmount(BigDecimal.valueOf(-100));
+        deposit.setCategory(investments);
+        Expense withdrawal = new Expense();
+        withdrawal.setTitle("Między Twoimi kontami");
+        withdrawal.setAmount(BigDecimal.valueOf(40));
+        withdrawal.setCategory(investments);
+        Category fund = new Category("fundusz awaryjny");
+        fund.setLevel(INVESTMENT_CATEGORY_LEVEL);
+        Expense fundIn = new Expense();
+        fundIn.setTitle("Między Twoimi kontami");
+        fundIn.setAmount(BigDecimal.valueOf(-10));
+        fundIn.setCategory(fund);
+        Expense fundOut = new Expense();
+        fundOut.setTitle("Między Twoimi kontami");
+        fundOut.setAmount(BigDecimal.valueOf(10));
+        fundOut.setCategory(fund);
+        when(expenseRepository.findAllByTransactionDateBetweenWithoutLevels(any(), any(), any()))
+                .thenReturn(List.of(deposit, withdrawal, fundIn, fundOut));
+        when(categoryLevelService.getCategoryLevels()).thenReturn(Map.of(INVESTMENT_CATEGORY_LEVEL, "Inwestycje"));
+
+        List<TreeMapExpenseDto> result = expenseService.getExpensesForTimePeriod(null, null);
+
+        // withdrawal left out (not added as abs), fund netting to 0 dropped entirely
+        assertEquals(1, result.size());
+        List<TreeMapExpenseDto> categories = result.get(0).getChildren();
+        assertEquals(List.of("inwestycje"), categories.stream().map(TreeMapExpenseDto::getName).toList());
+        assertEquals(List.of(new BigDecimal("100.00")), categories.get(0).getChildren().stream().map(TreeMapExpenseDto::getAmount).toList());
     }
 
     @Test
