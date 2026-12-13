@@ -126,7 +126,8 @@ const YearlyView = () => {
 
             <Row className="mt-3">
                 <Col>
-                    <LevelMonthlyChart expenses={expenses} levels={categoryLevels}/>
+                    <LevelMonthlyChart expenses={expenses} investments={investments} levels={categoryLevels}
+                                       colorOrder={expensePieData.map(d => d.name)}/>
                 </Col>
             </Row>
 
