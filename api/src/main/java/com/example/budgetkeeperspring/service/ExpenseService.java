@@ -361,6 +361,7 @@ public class ExpenseService {
     public List<PieChartExpenseDto> getTop10ExpensesForTimePeriod(LocalDate begin, LocalDate end) {
         Map<String, BigDecimal> sums = expenseRepository.findAllByTransactionDateBetweenWithoutLevels(begin, end, List.of(INVESTMENT_CATEGORY_LEVEL, INCOME_CATEGORY_LEVEL))
                 .stream()
+                .filter(e -> e.getAmount().signum() < 0) // uncategorised income has no level to exclude it by
                 .collect(groupingBy(Expense::getDisplayName,
                         reducing(BigDecimal.ZERO,
                                 Expense::getAmount, BigDecimal::add)));

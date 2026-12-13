@@ -707,6 +707,22 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void getTop10ExpensesForTimePeriod_skipsIncome() {
+        Expense salary = new Expense();
+        salary.setTitle("Wypłata");
+        salary.setAmount(BigDecimal.valueOf(5000));
+        Expense shop = new Expense();
+        shop.setTitle("Sklep");
+        shop.setAmount(BigDecimal.valueOf(-40));
+        when(expenseRepository.findAllByTransactionDateBetweenWithoutLevels(any(), any(), any()))
+                .thenReturn(List.of(salary, shop));
+
+        List<PieChartExpenseDto> result = expenseService.getTop10ExpensesForTimePeriod(null, null);
+
+        assertEquals(List.of("Sklep"), result.stream().map(PieChartExpenseDto::getName).toList());
+    }
+
+    @Test
     void createExpense_withNullCategoryId_usesUnknownCategory() {
         ExpenseDTO dto = ExpenseDTO.builder()
                 .amount(BigDecimal.valueOf(-30))
