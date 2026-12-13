@@ -128,11 +128,13 @@ public class ExpenseController {
         return expenseService.getGroupedByCategory(begin, end, withInvestments);
     }
 
-    @Operation(summary = "Get daily expenses for the current month")
+    @Operation(summary = "Get daily expenses for a selected month (current month by default)")
     @GetMapping("/dailyExpenses")
-    List<DailyExpensesDTO> getDailyForMonth() {
-        LocalDate begin = getBeginOfCurrentMonth();
-        LocalDate end = getEndOfCurrentMonth();
+    List<DailyExpensesDTO> getDailyForMonth(@RequestParam(value = "year", required = false) Integer year,
+                                            @RequestParam(value = "month", required = false) Integer month) {
+        boolean selected = year != null && month != null;
+        LocalDate begin = selected ? getBeginOfSelectedMonth(year, month) : getBeginOfCurrentMonth();
+        LocalDate end = selected ? getEndOfSelectedMonth(year, month) : getEndOfCurrentMonth();
         return expenseService.getDailyExpenses(begin, end);
     }
 

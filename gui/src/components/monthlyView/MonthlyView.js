@@ -7,6 +7,7 @@ import SankeyComponent from "./SankeyComponent";
 import ExpenseTreeMap from "./ExpenseTreeMap";
 import PlanPieChart from "../plan/PlanPieChart";
 import ExpensePieChart from "../charts/ExpensePieChart";
+import DailyExpensesChart from "./DailyExpensesChart";
 
 const MonthlyView = () => {
     const [year, setYear] = useState(new Date().getFullYear());
@@ -15,12 +16,14 @@ const MonthlyView = () => {
     const [expenses, setExpenses] = useState([]);
     const [expensePieData, setExpensePieData] = useState([]);
     const [planChart, setPlanChart] = useState([]);
+    const [dailyExpenses, setDailyExpenses] = useState([]);
 
     useEffect(() => {
         loadTopExpenses();
         loadExpensePieData();
         loadExpenses();
         loadPlanChart();
+        loadDailyExpenses();
     }, [year, month]);
 
     async function loadTopExpenses() {
@@ -39,6 +42,11 @@ const MonthlyView = () => {
         const response = await fetch("/budget/expenses/categoryLevelExpensesForMonth?year=" + year + "&month=" + month);
         const data = await response.json();
         setExpensePieData(data);
+    }
+
+    async function loadDailyExpenses() {
+        const response = await fetch(`/budget/expenses/dailyExpenses?year=${year}&month=${month}`);
+        if (response.ok) setDailyExpenses(await response.json());
     }
 
     async function loadPlanChart() {
@@ -78,6 +86,12 @@ const MonthlyView = () => {
                     </Col>
                 )}
             </Row>
+            {dailyExpenses.length > 0 && (
+                <Row>
+                    <h4 className="mt-3">Wydatki dzień po dniu</h4>
+                    <DailyExpensesChart data={dailyExpenses} year={year} month={month}/>
+                </Row>
+            )}
             <Row>
                 <ExpenseTreeMap expenses={expenses}/>
             </Row>

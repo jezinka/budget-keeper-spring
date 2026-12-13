@@ -14,7 +14,11 @@ export const Calendar = () => {
     async function loadData() {
         const response = await fetch('/budget/expenses/dailyExpenses')
         const data = await response.json();
-        setData(data);
+        // no buy days: automatic payments (recurring bills, transfers to own accounts) don't count as buying
+        setData(data
+            .map(d => ({...d, expenses: d.expenses.filter(e => !e.automatic)}))
+            .filter(d => d.expenses.length > 0)
+            .map(d => ({...d, amount: d.expenses.reduce((sum, e) => sum + e.amount, 0)})));
     }
 
     function daysRows() {

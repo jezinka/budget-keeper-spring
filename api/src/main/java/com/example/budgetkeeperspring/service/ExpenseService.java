@@ -25,6 +25,7 @@ import static com.example.budgetkeeperspring.service.CategoryLevelService.INCOME
 import static com.example.budgetkeeperspring.service.CategoryLevelService.INVESTMENT_CATEGORY_LEVEL;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.reducing;
+import static java.util.stream.Collectors.toList;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -181,16 +182,27 @@ public class ExpenseService {
         saved.forEach(e -> logService.expense(e.getId(), LogService.USER, "powstał z rozdzielenia #" + id));
     }
 
+    @Transactional
     public List<DailyExpensesDTO> getDailyExpenses(LocalDate begin, LocalDate end) {
-        List<Expense> expenses = expenseRepository.findAllByTransactionDateBetween(begin, end);
-        List<DailyExpensesDTO> list = new ArrayList<>();
-
-        expenses.stream()
+        List<Expense> expenses = expenseRepository.findAllByTransactionDateBetweenWithoutLevels(begin, end, List.of(INVESTMENT_CATEGORY_LEVEL, INCOME_CATEGORY_LEVEL));
+        return expenses.stream()
                 .filter(e -> e.getAmount().compareTo(BigDecimal.ZERO) < 0)
-                .collect(groupingBy(Expense::getTransactionDay,
-                        reducing(BigDecimal.ZERO, e -> e.getAmount().abs(), BigDecimal::add)))
-                .forEach((key, value) -> list.add(new DailyExpensesDTO(key, value)));
-        return list;
+                .collect(groupingBy(Expense::getTransactionDay, TreeMap::new, toList()))
+                .entrySet().stream()
+                .map(entry -> {
+                    List<DailyExpensesDTO.Item> items = entry.getValue().stream()
+                            .map(e -> new DailyExpensesDTO.Item(e.getDisplayName(), e.getAmount().abs(), isAutomatic(e), e.getNote()))
+                            .sorted(Comparator.comparing(DailyExpensesDTO.Item::amount).reversed())
+                            .toList();
+                    BigDecimal sum = items.stream().map(DailyExpensesDTO.Item::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+                    return new DailyExpensesDTO(entry.getKey(), sum, items);
+                })
+                .toList();
+    }
+
+    private static boolean isAutomatic(Expense e) {
+        return e.getDestinationAccount() != null
+                || (e.getPlannedExpense() != null && e.getPlannedExpense().getRecurringPayment() != null);
     }
 
     public List<ExpenseDTO> findAll(Map<String, Object> filters) {
@@ -349,7 +361,7 @@ public class ExpenseService {
     public List<PieChartExpenseDto> getTop10ExpensesForTimePeriod(LocalDate begin, LocalDate end) {
         Map<String, BigDecimal> sums = expenseRepository.findAllByTransactionDateBetweenWithoutLevels(begin, end, List.of(INVESTMENT_CATEGORY_LEVEL, INCOME_CATEGORY_LEVEL))
                 .stream()
-                .collect(groupingBy(Expense::getTitle,
+                .collect(groupingBy(Expense::getDisplayName,
                         reducing(BigDecimal.ZERO,
                                 Expense::getAmount, BigDecimal::add)));
 

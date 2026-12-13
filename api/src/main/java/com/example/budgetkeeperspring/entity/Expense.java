@@ -94,6 +94,10 @@ public class Expense implements Serializable {
         return -1;
     }
 
+    public String getDisplayName() {
+        return title != null ? title : payee != null ? payee : getCategoryName();
+    }
+
     public int getTransactionMonth() {
         if (transactionDate != null) {
             return transactionDate.getMonthValue();

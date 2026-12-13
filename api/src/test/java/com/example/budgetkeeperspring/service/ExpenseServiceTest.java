@@ -2,6 +2,8 @@ package com.example.budgetkeeperspring.service;
 
 import com.example.budgetkeeperspring.dto.CategoryTrendDTO;
 import com.example.budgetkeeperspring.dto.DailyExpensesDTO;
+import com.example.budgetkeeperspring.dto.PieChartExpenseDto;
+import com.example.budgetkeeperspring.entity.RecurringPlannedExpense;
 import com.example.budgetkeeperspring.dto.ExpenseDTO;
 import com.example.budgetkeeperspring.dto.MonthCategoryAmountDTO;
 import com.example.budgetkeeperspring.dto.PurchaseInfoDTO;
@@ -32,6 +34,9 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static com.example.budgetkeeperspring.service.CategoryLevelService.INCOME_CATEGORY_LEVEL;
+import static com.example.budgetkeeperspring.service.CategoryLevelService.INVESTMENT_CATEGORY_LEVEL;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -172,16 +177,61 @@ class ExpenseServiceTest {
         c.setAmount(BigDecimal.valueOf(-20));
 
         when(expenseRepository
-                .findAllByTransactionDateBetween(any(), any()))
+                .findAllByTransactionDateBetweenWithoutLevels(any(), any(), eq(List.of(INVESTMENT_CATEGORY_LEVEL, INCOME_CATEGORY_LEVEL))))
                 .thenReturn(new ArrayList<>(
                         Arrays.asList(a, b, c))
                 );
 
-        List<DailyExpensesDTO> result = expenseService.getDailyExpenses(any(), any());
+        List<DailyExpensesDTO> result = expenseService.getDailyExpenses(null, null);
 
         assertEquals(2, result.size());
         assertTrue(result.stream().anyMatch(p -> p.getAmount().compareTo(BigDecimal.valueOf(170)) == 0 && p.getDay() == 12));
         assertTrue(result.stream().anyMatch(p -> p.getAmount().compareTo(BigDecimal.valueOf(20)) == 0 && p.getDay() == 13));
+        assertEquals(List.of(BigDecimal.valueOf(120), BigDecimal.valueOf(50)),
+                result.get(0).getExpenses().stream().map(DailyExpensesDTO.Item::amount).toList());
+        assertTrue(result.stream().flatMap(d -> d.getExpenses().stream()).noneMatch(DailyExpensesDTO.Item::automatic));
+    }
+
+    @Test
+    void getDailyExpenses_flagsRecurringAndTransfersAsAutomatic() {
+        PlannedExpense recurring = new PlannedExpense();
+        recurring.setRecurringPayment(new RecurringPlannedExpense());
+        Expense bill = new Expense();
+        bill.setTransactionDate(LocalDate.of(2023, 1, 12));
+        bill.setAmount(BigDecimal.valueOf(-100));
+        bill.setPlannedExpense(recurring);
+
+        Expense transfer = new Expense();
+        transfer.setTransactionDate(LocalDate.of(2023, 1, 12));
+        transfer.setAmount(BigDecimal.valueOf(-200));
+        transfer.setDestinationAccount(new Account());
+
+        Expense oneOffPlanned = new Expense();
+        oneOffPlanned.setTransactionDate(LocalDate.of(2023, 1, 12));
+        oneOffPlanned.setAmount(BigDecimal.valueOf(-30));
+        oneOffPlanned.setPlannedExpense(new PlannedExpense());
+
+        when(expenseRepository.findAllByTransactionDateBetweenWithoutLevels(any(), any(), any()))
+                .thenReturn(List.of(bill, transfer, oneOffPlanned));
+
+        List<DailyExpensesDTO.Item> items = expenseService.getDailyExpenses(null, null).get(0).getExpenses();
+
+        assertEquals(List.of(true, true, false), items.stream().map(DailyExpensesDTO.Item::automatic).toList());
+    }
+
+    @Test
+    void getTop10ExpensesForTimePeriod_untitledExpenseFallsBackToPayee() {
+        Expense untitled = new Expense();
+        untitled.setTransactionDate(LocalDate.of(2023, 1, 12));
+        untitled.setAmount(BigDecimal.valueOf(-40));
+        untitled.setPayee("Sklep");
+
+        when(expenseRepository.findAllByTransactionDateBetweenWithoutLevels(any(), any(), any()))
+                .thenReturn(List.of(untitled));
+
+        List<PieChartExpenseDto> result = expenseService.getTop10ExpensesForTimePeriod(null, null);
+
+        assertEquals("Sklep", result.get(0).getName());
     }
 
     @Test

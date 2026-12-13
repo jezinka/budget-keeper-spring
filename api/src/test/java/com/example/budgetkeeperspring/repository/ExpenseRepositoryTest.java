@@ -69,6 +69,23 @@ class ExpenseRepositoryTest {
     }
 
     @Test
+    void findAllByTransactionDateBetweenWithoutLevels_keepsUncategorised() {
+        Category salary = new Category("Wypłata");
+        salary.setLevel(99);
+        salary = categoryRepository.save(salary);
+        Category food = categoryRepository.save(new Category("Jedzenie"));
+
+        LocalDate day = LocalDate.of(2024, 1, 10);
+        repository.save(Expense.builder().amount(BigDecimal.valueOf(-10)).transactionDate(day).build());
+        repository.save(Expense.builder().amount(BigDecimal.valueOf(-20)).transactionDate(day).category(food).build());
+        repository.save(Expense.builder().amount(BigDecimal.valueOf(-30)).transactionDate(day).category(salary).build());
+
+        List<Expense> result = repository.findAllByTransactionDateBetweenWithoutLevels(day, day, List.of(99));
+
+        assertThat(result).extracting(e -> e.getAmount().intValue()).containsExactlyInAnyOrder(-10, -20);
+    }
+
+    @Test
     void findAllByCategoryNameIn_returnsMatchingExpenses() {
         Category biedronka = categoryRepository.save(new Category("Biedronka"));
         Category rachunki = categoryRepository.save(new Category("Rachunki"));

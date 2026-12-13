@@ -21,7 +21,8 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     @Query("select e from Expense e left join fetch e.category c order by e.transactionDate desc")
     List<Expense> findAllByOrderByTransactionDateDesc();
 
-    @Query("select e from Expense e left join fetch e.category c where e.transactionDate between :begin and :end and c.level not in (:excludedLevels) ")
+    // keeps uncategorised expenses; fetches plannedExpense for ExpenseService.isAutomatic
+    @Query("select e from Expense e left join fetch e.category c left join fetch e.plannedExpense where e.transactionDate between :begin and :end and (c is null or c.level is null or c.level not in (:excludedLevels))")
     List<Expense> findAllByTransactionDateBetweenWithoutLevels(LocalDate begin, LocalDate end, @Param("excludedLevels") List<Integer> excludedLevels);
 
     List<Expense> findAllByAmountAndTransactionDateBetween(BigDecimal amount, LocalDate begin, LocalDate end);
