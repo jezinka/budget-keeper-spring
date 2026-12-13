@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -446,18 +447,36 @@ public class ExpenseService {
     }
 
     public boolean matchPurchaseInfo(PurchaseInfoDTO purchaseInfo) {
+        String name = purchaseInfo.getName();
+        if (name == null || name.isBlank()) {
+            // nothing to write and retrying won't add a name: log it and acknowledge the mail
+            logService.expense(null, LogService.WARN, "purchase_info bez nazwy produktu, pominięte: %s zł, %s".formatted(
+                    purchaseInfo.getPrice(), purchaseInfo.getOrderDate()));
+            return true;
+        }
         BigDecimal price = new BigDecimal(purchaseInfo.getPrice().replace(',', '.')).negate();
         LocalDate orderDate = LocalDate.parse(purchaseInfo.getOrderDate(),
                 DateTimeFormatter.ofPattern("d.MM.yyyy, HH:mm"));
         LocalDate begin = orderDate.minusDays(3);
         LocalDate end = orderDate.plusDays(3);
 
-        List<Expense> candidates = expenseRepository.findAllByAmountAndTransactionDateBetween(price, begin, end);
-        if (candidates.isEmpty()) {
+        // never overwrite another note: candidates are expenses without one, or already noted with this name
+        List<Expense> candidates = expenseRepository.findAllByAmountAndTransactionDateBetween(price, begin, end).stream()
+                .filter(e -> e.getNote() == null || e.getNote().isBlank() || e.getNote().equals(name))
+                .toList();
+        // closest to the order date; on a tie the already-noted one, so a re-sent mail (e.g. relabelled when
+        // backfilling) is acknowledged, while a repeat purchase still gets the closer bare expense
+        Optional<Expense> match = candidates.stream()
+                .min(Comparator.<Expense>comparingLong(e -> Math.abs(ChronoUnit.DAYS.between(orderDate, e.getTransactionDate())))
+                        .thenComparing(e -> !name.equals(e.getNote())));
+        if (match.isPresent() && name.equals(match.get().getNote())) {
+            return true;
+        }
+        if (match.isEmpty()) {
             log.warn("No matching expense found for purchase: name={}, price={}, orderDate={}", purchaseInfo.getName(), purchaseInfo.getPrice(), purchaseInfo.getOrderDate());
             return false;
         }
-        Expense matched = candidates.stream().findFirst().get();
+        Expense matched = match.get();
         matched.setNote(purchaseInfo.getName());
         expenseRepository.save(matched);
         logService.expense(matched.getId(), LogService.INFO, "purchase_info dopasowane: '%s' (%s zł, %s)%s".formatted(

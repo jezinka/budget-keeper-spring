@@ -477,6 +477,81 @@ class ExpenseServiceTest {
     }
 
     @Test
+    void matchPurchaseInfo_skipsNotedExpenses_prefersClosestDate() {
+        Expense noted = new Expense();
+        noted.setAmount(BigDecimal.valueOf(-45.0));
+        noted.setTransactionDate(LocalDate.of(2026, 2, 9));
+        noted.setNote("wpisane ręcznie");
+        Expense far = new Expense();
+        far.setAmount(BigDecimal.valueOf(-45.0));
+        far.setTransactionDate(LocalDate.of(2026, 2, 12));
+        Expense close = new Expense();
+        close.setAmount(BigDecimal.valueOf(-45.0));
+        close.setTransactionDate(LocalDate.of(2026, 2, 10));
+        when(expenseRepository.findAllByAmountAndTransactionDateBetween(any(), any(), any()))
+                .thenReturn(List.of(noted, far, close));
+
+        boolean result = expenseService.matchPurchaseInfo(new PurchaseInfoDTO("45,00", "KARMA", "9.02.2026, 09:02", null));
+
+        assertTrue(result);
+        assertEquals("wpisane ręcznie", noted.getNote());
+        assertNull(far.getNote());
+        assertEquals("KARMA", close.getNote());
+        verify(expenseRepository).save(close);
+    }
+
+    @Test
+    void matchPurchaseInfo_repeatPurchase_notesTheCloserBareExpense() {
+        Expense first = new Expense();
+        first.setAmount(BigDecimal.valueOf(-45.0));
+        first.setTransactionDate(LocalDate.of(2026, 2, 7));
+        first.setNote("KARMA");
+        Expense second = new Expense();
+        second.setAmount(BigDecimal.valueOf(-45.0));
+        second.setTransactionDate(LocalDate.of(2026, 2, 9));
+        when(expenseRepository.findAllByAmountAndTransactionDateBetween(any(), any(), any()))
+                .thenReturn(List.of(first, second));
+
+        assertTrue(expenseService.matchPurchaseInfo(new PurchaseInfoDTO("45,00", "KARMA", "9.02.2026, 09:02", null)));
+        assertEquals("KARMA", second.getNote());
+        verify(expenseRepository).save(second);
+    }
+
+    @Test
+    void matchPurchaseInfo_withoutName_acknowledgedWithoutLookup() {
+        assertTrue(expenseService.matchPurchaseInfo(new PurchaseInfoDTO("45,00", null, "9.02.2026, 09:02", null)));
+        verify(expenseRepository, never()).findAllByAmountAndTransactionDateBetween(any(), any(), any());
+        verify(logService).expense(isNull(), eq(LogService.WARN), startsWith("purchase_info bez nazwy produktu"));
+    }
+
+    @Test
+    void matchPurchaseInfo_alreadyNoted_isMatchedWithoutSaving() {
+        Expense done = new Expense();
+        done.setAmount(BigDecimal.valueOf(-45.0));
+        done.setTransactionDate(LocalDate.of(2026, 2, 9));
+        done.setNote("KARMA");
+        when(expenseRepository.findAllByAmountAndTransactionDateBetween(any(), any(), any()))
+                .thenReturn(List.of(done));
+
+        assertTrue(expenseService.matchPurchaseInfo(new PurchaseInfoDTO("45,00", "KARMA", "9.02.2026, 09:02", null)));
+        verify(expenseRepository, never()).save(any());
+    }
+
+    @Test
+    void matchPurchaseInfo_onlyNotedCandidates_returnsFalse() {
+        Expense noted = new Expense();
+        noted.setAmount(BigDecimal.valueOf(-45.0));
+        noted.setTransactionDate(LocalDate.of(2026, 2, 9));
+        noted.setNote("coś innego");
+        when(expenseRepository.findAllByAmountAndTransactionDateBetween(any(), any(), any()))
+                .thenReturn(List.of(noted));
+
+        assertFalse(expenseService.matchPurchaseInfo(new PurchaseInfoDTO("45,00", "KARMA", "9.02.2026, 09:02", null)));
+        assertEquals("coś innego", noted.getNote());
+        verify(expenseRepository, never()).save(any());
+    }
+
+    @Test
     void matchPurchaseInfo_returnsFalseWhenNoMatchFound() {
         when(expenseRepository.findAllByAmountAndTransactionDateBetween(
                 any(BigDecimal.class), any(LocalDate.class), any(LocalDate.class)))
